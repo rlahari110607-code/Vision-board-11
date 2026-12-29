@@ -1,0 +1,214 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile storing language, theme, and notification preferences.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "preferredLanguage": { "type": "string", "enum": ["en", "te", "hi", "ta"] },
+        "theme": { "type": "string", "enum": ["light", "dark"] },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "browserPushEnabled": { "type": "boolean" },
+        "emailRemindersEnabled": { "type": "boolean" },
+        "dailyCheckInEnabled": { "type": "boolean" },
+        "deadlineAlertsEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "email", "preferredLanguage", "theme", "createdAt", "updatedAt"]
+    },
+    "VisionBoard": {
+      "title": "VisionBoard",
+      "description": "A user-owned vision board canvas metadata document.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 600 },
+        "templateId": { "type": "string", "maxLength": 80 },
+        "background": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "isPublic": { "type": "boolean" },
+        "canvasWidth": { "type": "number" },
+        "canvasHeight": { "type": "number" },
+        "elementsCount": { "type": "number" },
+        "previewAccent": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "background", "isPublic", "canvasWidth", "canvasHeight", "elementsCount", "createdAt", "updatedAt"]
+    },
+    "BoardElement": {
+      "title": "BoardElement",
+      "description": "An interactive draggable and resizable element on a vision board.",
+      "type": "object",
+      "properties": {
+        "boardId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "elementType": { "type": "string", "enum": ["text", "image", "quote", "sticker", "goal_card"] },
+        "content": { "type": "string", "maxLength": 2000 },
+        "imageUrl": { "type": "string", "maxLength": 1000 },
+        "positionX": { "type": "number" },
+        "positionY": { "type": "number" },
+        "width": { "type": "number" },
+        "height": { "type": "number" },
+        "rotation": { "type": "number" },
+        "zIndex": { "type": "number" },
+        "fontFamily": { "type": "string", "maxLength": 80 },
+        "fontSize": { "type": "number" },
+        "textColor": { "type": "string", "maxLength": 40 },
+        "bgColor": { "type": "string", "maxLength": 80 },
+        "borderRadius": { "type": "number" },
+        "opacity": { "type": "number" },
+        "linkedGoalId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["boardId", "ownerId", "elementType", "content", "positionX", "positionY", "width", "height", "zIndex", "createdAt", "updatedAt"]
+    },
+    "Goal": {
+      "title": "Goal",
+      "description": "A trackable user goal with deadlines, priority, status, progress, and notes.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "boardId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "category": { "type": "string", "enum": ["career", "finance", "health", "travel", "education", "personal", "relationships", "creativity", "luxury", "wellness"] },
+        "imageUrl": { "type": "string", "maxLength": 1000 },
+        "priority": { "type": "string", "enum": ["low", "medium", "high"] },
+        "status": { "type": "string", "enum": ["not_started", "in_progress", "completed", "overdue", "on_hold"] },
+        "progress": { "type": "number" },
+        "startDate": { "type": "string", "maxLength": 30 },
+        "deadline": { "type": "string", "maxLength": 30 },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "milestoneCount": { "type": "number" },
+        "completedMilestones": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "category", "priority", "status", "progress", "createdAt", "updatedAt"]
+    },
+    "Milestone": {
+      "title": "Milestone",
+      "description": "A milestone belonging to a goal.",
+      "type": "object",
+      "properties": {
+        "goalId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 600 },
+        "deadline": { "type": "string", "maxLength": 30 },
+        "isCompleted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["goalId", "ownerId", "title", "isCompleted", "createdAt", "updatedAt"]
+    },
+    "Reminder": {
+      "title": "Reminder",
+      "description": "A scheduled reminder for goals, deadlines, milestones, or check-ins.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "goalId": { "type": "string", "maxLength": 128 },
+        "goalTitle": { "type": "string", "maxLength": 140 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "message": { "type": "string", "maxLength": 500 },
+        "reminderTime": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "scheduledDate": { "type": "string", "maxLength": 30 },
+        "frequency": { "type": "string", "enum": ["once", "daily", "weekly", "monthly"] },
+        "notificationType": { "type": "string", "enum": ["in_app", "browser", "email", "deadline", "milestone", "checkin"] },
+        "isActive": { "type": "boolean" },
+        "nextRunAt": { "type": "string", "maxLength": 40 },
+        "lastTriggeredAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "reminderTime", "frequency", "notificationType", "isActive", "createdAt", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "An in-app notification record belonging to a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "type": { "type": "string", "enum": ["reminder", "deadline", "milestone", "achievement", "system"] },
+        "isRead": { "type": "boolean" },
+        "relatedId": { "type": "string", "maxLength": 128 },
+        "dedupeKey": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "message", "type", "isRead", "createdAt"]
+    },
+    "QuoteEntry": {
+      "title": "QuoteEntry",
+      "description": "Saved inspirational quotes, affirmations, personal notes, and daily check-ins.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "author": { "type": "string", "maxLength": 100 },
+        "kind": { "type": "string", "enum": ["quote", "affirmation", "note", "checkin"] },
+        "isFavorite": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "text", "kind", "isFavorite", "createdAt"]
+    },
+    "Activity": {
+      "title": "Activity",
+      "description": "Recent user activity entry displayed on the dashboard.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "activityType": { "type": "string", "enum": ["board_created", "board_updated", "goal_created", "goal_completed", "milestone_completed", "template_applied", "reminder_scheduled", "checkin_logged"] },
+        "description": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "activityType", "description", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles isolated by user UID."
+    },
+    "/boards/{boardId}": {
+      "schema": { "$ref": "#/entities/VisionBoard" },
+      "description": "Vision boards owned by users; readable publicly only when isPublic is true."
+    },
+    "/boards/{boardId}/elements/{elementId}": {
+      "schema": { "$ref": "#/entities/BoardElement" },
+      "description": "Interactive canvas elements belonging to a vision board."
+    },
+    "/goals/{goalId}": {
+      "schema": { "$ref": "#/entities/Goal" },
+      "description": "User goals with progress, deadlines, and notes."
+    },
+    "/goals/{goalId}/milestones/{milestoneId}": {
+      "schema": { "$ref": "#/entities/Milestone" },
+      "description": "Milestone checklist items scoped under a parent goal."
+    },
+    "/reminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/Reminder" },
+      "description": "Scheduled reminders belonging to a user."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "In-app notification history belonging to a user."
+    },
+    "/quotes/{quoteId}": {
+      "schema": { "$ref": "#/entities/QuoteEntry" },
+      "description": "Saved quotes, affirmations, motivational notes, and daily check-ins."
+    },
+    "/activities/{activityId}": {
+      "schema": { "$ref": "#/entities/Activity" },
+      "description": "Recent activity feed entries owned by a user."
+    }
+  }
+}

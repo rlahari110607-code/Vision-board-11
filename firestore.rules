@@ -1,0 +1,411 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Shared hardened primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.uid != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(ownerId) {
+      return isSignedIn() && request.auth.uid == ownerId;
+    }
+
+    function isVerifiedOwner(ownerId) {
+      return isVerified() && request.auth.uid == ownerId;
+    }
+
+    function isOptString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptBool(data, key) {
+      return !(key in data) || (data[key] is bool);
+    }
+
+    function isOptNumber(data, key, minVal, maxVal) {
+      return !(key in data) || (data[key] is number && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    // Entity validators (anti-update-gap blueprints)
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'fullName', 'email', 'preferredLanguage', 'theme', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'fullName', 'email', 'preferredLanguage', 'theme', 'avatarUrl',
+          'browserPushEnabled', 'emailRemindersEnabled', 'dailyCheckInEnabled',
+          'deadlineAlertsEnabled', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && isValidId(data.uid) && data.uid == request.auth.uid
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.preferredLanguage in ['en', 'te', 'hi', 'ta']
+        && data.theme in ['light', 'dark']
+        && isOptString(data, 'avatarUrl', 500)
+        && isOptBool(data, 'browserPushEnabled')
+        && isOptBool(data, 'emailRemindersEnabled')
+        && isOptBool(data, 'dailyCheckInEnabled')
+        && isOptBool(data, 'deadlineAlertsEnabled')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBoard(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'background', 'isPublic', 'canvasWidth', 'canvasHeight', 'elementsCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'description', 'templateId', 'background', 'isPublic',
+          'canvasWidth', 'canvasHeight', 'elementsCount', 'previewAccent', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && isOptString(data, 'description', 600)
+        && isOptString(data, 'templateId', 80)
+        && data.background is string && data.background.size() >= 1 && data.background.size() <= 200
+        && data.isPublic is bool
+        && data.canvasWidth is number && data.canvasWidth >= 400 && data.canvasWidth <= 2400
+        && data.canvasHeight is number && data.canvasHeight >= 300 && data.canvasHeight <= 1800
+        && data.elementsCount is number && data.elementsCount >= 0 && data.elementsCount <= 100
+        && isOptString(data, 'previewAccent', 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBoardElement(data, boardId) {
+      return data.keys().hasAll(['boardId', 'ownerId', 'elementType', 'content', 'positionX', 'positionY', 'width', 'height', 'zIndex', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'boardId', 'ownerId', 'elementType', 'content', 'imageUrl',
+          'positionX', 'positionY', 'width', 'height', 'rotation', 'zIndex',
+          'fontFamily', 'fontSize', 'textColor', 'bgColor', 'borderRadius',
+          'opacity', 'linkedGoalId', 'createdAt', 'updatedAt'
+        ])
+        && data.boardId == boardId && isValidId(data.boardId)
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && data.elementType in ['text', 'image', 'quote', 'sticker', 'goal_card']
+        && data.content is string && data.content.size() <= 2000
+        && isOptString(data, 'imageUrl', 1000)
+        && data.positionX is number && data.positionX >= -500 && data.positionX <= 3000
+        && data.positionY is number && data.positionY >= -500 && data.positionY <= 2500
+        && data.width is number && data.width >= 40 && data.width <= 1600
+        && data.height is number && data.height >= 32 && data.height <= 1400
+        && isOptNumber(data, 'rotation', -180, 180)
+        && data.zIndex is number && data.zIndex >= 0 && data.zIndex <= 500
+        && isOptString(data, 'fontFamily', 80)
+        && isOptNumber(data, 'fontSize', 10, 96)
+        && isOptString(data, 'textColor', 40)
+        && isOptString(data, 'bgColor', 80)
+        && isOptNumber(data, 'borderRadius', 0, 120)
+        && isOptNumber(data, 'opacity', 0.1, 1)
+        && isOptString(data, 'linkedGoalId', 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGoal(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'category', 'priority', 'status', 'progress', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'boardId', 'title', 'description', 'category', 'imageUrl',
+          'priority', 'status', 'progress', 'startDate', 'deadline', 'notes',
+          'milestoneCount', 'completedMilestones', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && isOptString(data, 'boardId', 128)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && isOptString(data, 'description', 1500)
+        && data.category in ['career', 'finance', 'health', 'travel', 'education', 'personal', 'relationships', 'creativity', 'luxury', 'wellness']
+        && isOptString(data, 'imageUrl', 1000)
+        && data.priority in ['low', 'medium', 'high']
+        && data.status in ['not_started', 'in_progress', 'completed', 'overdue', 'on_hold']
+        && data.progress is number && data.progress >= 0 && data.progress <= 100
+        && isOptString(data, 'startDate', 30)
+        && isOptString(data, 'deadline', 30)
+        && isOptString(data, 'notes', 2000)
+        && isOptNumber(data, 'milestoneCount', 0, 100)
+        && isOptNumber(data, 'completedMilestones', 0, 100)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMilestone(data, goalId) {
+      return data.keys().hasAll(['goalId', 'ownerId', 'title', 'isCompleted', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['goalId', 'ownerId', 'title', 'description', 'deadline', 'isCompleted', 'createdAt', 'updatedAt'])
+        && data.goalId == goalId && isValidId(data.goalId)
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && isOptString(data, 'description', 600)
+        && isOptString(data, 'deadline', 30)
+        && data.isCompleted is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReminder(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'reminderTime', 'frequency', 'notificationType', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'goalId', 'goalTitle', 'title', 'message', 'reminderTime',
+          'scheduledDate', 'frequency', 'notificationType', 'isActive',
+          'nextRunAt', 'lastTriggeredAt', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && isOptString(data, 'goalId', 128)
+        && isOptString(data, 'goalTitle', 140)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && isOptString(data, 'message', 500)
+        && data.reminderTime is string && data.reminderTime.size() >= 1 && data.reminderTime.size() <= 40
+        && isOptString(data, 'scheduledDate', 30)
+        && data.frequency in ['once', 'daily', 'weekly', 'monthly']
+        && data.notificationType in ['in_app', 'browser', 'email', 'deadline', 'milestone', 'checkin']
+        && data.isActive is bool
+        && isOptString(data, 'nextRunAt', 40)
+        && isOptString(data, 'lastTriggeredAt', 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'message', 'type', 'isRead', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'message', 'type', 'isRead', 'relatedId', 'dedupeKey', 'createdAt'])
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 600
+        && data.type in ['reminder', 'deadline', 'milestone', 'achievement', 'system']
+        && data.isRead is bool
+        && isOptString(data, 'relatedId', 128)
+        && isOptString(data, 'dedupeKey', 160)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidQuote(data) {
+      return data.keys().hasAll(['ownerId', 'text', 'kind', 'isFavorite', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'text', 'author', 'kind', 'isFavorite', 'createdAt'])
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 600
+        && isOptString(data, 'author', 100)
+        && data.kind in ['quote', 'affirmation', 'note', 'checkin']
+        && data.isFavorite is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidActivity(data) {
+      return data.keys().hasAll(['ownerId', 'activityType', 'description', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'activityType', 'description', 'createdAt'])
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && data.activityType in ['board_created', 'board_updated', 'goal_created', 'goal_completed', 'milestone_completed', 'template_applied', 'reminder_scheduled', 'checkin_logged']
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 300
+        && data.createdAt is timestamp;
+    }
+
+    // 1. User profiles (PII strictly isolated to owner)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow create: if isValidId(userId)
+        && isVerifiedOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidUserProfile(incoming())
+        && isValidId(userId)
+        && isVerifiedOwner(userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName', 'email', 'preferredLanguage', 'theme', 'avatarUrl',
+          'browserPushEnabled', 'emailRemindersEnabled', 'dailyCheckInEnabled',
+          'deadlineAlertsEnabled', 'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isVerifiedOwner(userId);
+    }
+
+    // 2. Vision boards (public get only when isPublic == true)
+    match /boards/{boardId} {
+      allow get: if isValidId(boardId) && (isOwner(existing().ownerId) || existing().isPublic == true);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(boardId)
+        && isVerified()
+        && isValidBoard(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidBoard(incoming())
+        && isValidId(boardId)
+        && isVerifiedOwner(existing().ownerId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'description', 'templateId', 'background', 'canvasWidth',
+            'canvasHeight', 'elementsCount', 'previewAccent', 'updatedAt'
+          ])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['isPublic', 'updatedAt'])
+        );
+      allow delete: if isValidId(boardId) && isVerifiedOwner(existing().ownerId);
+
+      // Master-gated board elements subcollection
+      match /elements/{elementId} {
+        allow get: if isValidId(boardId) && isValidId(elementId) && (
+          isOwner(existing().ownerId)
+          || get(/databases/$(database)/documents/boards/$(boardId)).data.isPublic == true
+        );
+        allow list: if isValidId(boardId) && (
+          (isSignedIn() && existing().ownerId == request.auth.uid)
+          || get(/databases/$(database)/documents/boards/$(boardId)).data.isPublic == true
+        );
+        allow create: if isValidId(boardId) && isValidId(elementId)
+          && isVerified()
+          && isValidBoardElement(incoming(), boardId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/boards/$(boardId))
+          && get(/databases/$(database)/documents/boards/$(boardId)).data.ownerId == request.auth.uid;
+        allow update: if isValidBoardElement(incoming(), boardId)
+          && isValidId(boardId) && isValidId(elementId)
+          && isVerifiedOwner(existing().ownerId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().boardId == existing().boardId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'content', 'imageUrl', 'positionX', 'positionY', 'width', 'height',
+            'rotation', 'zIndex', 'fontFamily', 'fontSize', 'textColor', 'bgColor',
+            'borderRadius', 'opacity', 'linkedGoalId', 'updatedAt'
+          ]);
+        allow delete: if isValidId(boardId) && isValidId(elementId) && isVerifiedOwner(existing().ownerId);
+      }
+    }
+
+    // 3. Goals & milestones
+    match /goals/{goalId} {
+      allow get: if isValidId(goalId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(goalId)
+        && isVerified()
+        && isValidGoal(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidGoal(incoming())
+        && isValidId(goalId)
+        && isVerifiedOwner(existing().ownerId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'boardId', 'title', 'description', 'category', 'imageUrl', 'priority',
+          'status', 'progress', 'startDate', 'deadline', 'notes',
+          'milestoneCount', 'completedMilestones', 'updatedAt'
+        ]);
+      allow delete: if isValidId(goalId) && isVerifiedOwner(existing().ownerId);
+
+      match /milestones/{milestoneId} {
+        allow get: if isValidId(goalId) && isValidId(milestoneId) && isOwner(existing().ownerId);
+        allow list: if isValidId(goalId) && isSignedIn() && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(goalId) && isValidId(milestoneId)
+          && isVerified()
+          && isValidMilestone(incoming(), goalId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/goals/$(goalId))
+          && get(/databases/$(database)/documents/goals/$(goalId)).data.ownerId == request.auth.uid;
+        allow update: if isValidMilestone(incoming(), goalId)
+          && isValidId(goalId) && isValidId(milestoneId)
+          && isVerifiedOwner(existing().ownerId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().goalId == existing().goalId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'description', 'deadline', 'isCompleted', 'updatedAt'
+          ]);
+        allow delete: if isValidId(goalId) && isValidId(milestoneId) && isVerifiedOwner(existing().ownerId);
+      }
+    }
+
+    // 4. Reminders
+    match /reminders/{reminderId} {
+      allow get: if isValidId(reminderId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(reminderId)
+        && isVerified()
+        && isValidReminder(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidReminder(incoming())
+        && isValidId(reminderId)
+        && isVerifiedOwner(existing().ownerId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'goalId', 'goalTitle', 'title', 'message', 'reminderTime',
+          'scheduledDate', 'frequency', 'notificationType', 'isActive',
+          'nextRunAt', 'lastTriggeredAt', 'updatedAt'
+        ]);
+      allow delete: if isValidId(reminderId) && isVerifiedOwner(existing().ownerId);
+    }
+
+    // 5. Notifications
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(notificationId)
+        && isVerified()
+        && isValidNotification(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isValidNotification(incoming())
+        && isValidId(notificationId)
+        && isVerifiedOwner(existing().ownerId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isRead']);
+      allow delete: if isValidId(notificationId) && isVerifiedOwner(existing().ownerId);
+    }
+
+    // 6. Quotes, affirmations, personal notes & check-ins
+    match /quotes/{quoteId} {
+      allow get: if isValidId(quoteId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(quoteId)
+        && isVerified()
+        && isValidQuote(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isValidQuote(incoming())
+        && isValidId(quoteId)
+        && isVerifiedOwner(existing().ownerId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['text', 'author', 'isFavorite']);
+      allow delete: if isValidId(quoteId) && isVerifiedOwner(existing().ownerId);
+    }
+
+    // 7. Activity feed
+    match /activities/{activityId} {
+      allow get: if isValidId(activityId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(activityId)
+        && isVerified()
+        && isValidActivity(incoming())
+        && incoming().createdAt == request.time;
+      allow delete: if isValidId(activityId) && isVerifiedOwner(existing().ownerId);
+    }
+  }
+}
